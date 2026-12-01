@@ -36,6 +36,8 @@ npm install
 npm start
 ```
 
+A dev-mode run never adds itself to Windows startup; only the installed app does that.
+
 ### Useful scripts
 
 | Command | What it does |

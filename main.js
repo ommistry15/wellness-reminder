@@ -1,57 +1,9 @@
 const { app, BrowserWindow, Tray, Menu, ipcMain, screen, nativeImage } = require('electron');
 const path = require('path');
 const fs = require('fs');
-const { execFileSync } = require('child_process');
 
 // Keep the app out of the dock/taskbar — it only ever shows small popups.
 app.dock && app.dock.hide();
-
-// --- Windows "run at login" registration. ---
-// Once packaged (electron-builder), process.execPath *is* the installed
-// app with no extra args needed, so Electron's own API handles it cleanly.
-// In dev mode, process.execPath is node_modules/electron/dist/electron.exe,
-// which needs this project's path as an argument to know what to run — the
-// auto-launch npm package's Windows backend silently drops that argument,
-// so a Startup-folder shortcut is created directly instead.
-const STARTUP_DIR = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup');
-const SHORTCUT_PATH = path.join(STARTUP_DIR, 'WellnessReminder.lnk');
-
-function isAutoLaunchEnabled() {
-  if (app.isPackaged) return app.getLoginItemSettings().openAtLogin;
-  return fs.existsSync(SHORTCUT_PATH);
-}
-
-function psQuote(str) {
-  return `'${String(str).replace(/'/g, "''")}'`;
-}
-
-function enableAutoLaunch() {
-  if (app.isPackaged) {
-    app.setLoginItemSettings({ openAtLogin: true });
-    return;
-  }
-
-  const script = [
-    '$ProgressPreference = "SilentlyContinue"',
-    '$s = New-Object -ComObject WScript.Shell',
-    `$sc = $s.CreateShortcut(${psQuote(SHORTCUT_PATH)})`,
-    `$sc.TargetPath = ${psQuote(process.execPath)}`,
-    `$sc.Arguments = ${psQuote(`"${app.getAppPath()}"`)}`,
-    `$sc.WorkingDirectory = ${psQuote(app.getAppPath())}`,
-    '$sc.Save()',
-  ].join('\n');
-
-  const encoded = Buffer.from(script, 'utf16le').toString('base64');
-  execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded]);
-}
-
-function disableAutoLaunch() {
-  if (app.isPackaged) {
-    app.setLoginItemSettings({ openAtLogin: false });
-    return;
-  }
-  if (fs.existsSync(SHORTCUT_PATH)) fs.unlinkSync(SHORTCUT_PATH);
-}
 
 const MINUTE = 60 * 1000;
 
@@ -459,28 +411,23 @@ function buildTrayMenu() {
       })),
     },
     { type: 'separator' },
-    {
-      label: 'Start with Windows',
-      type: 'checkbox',
-      checked: trayStartupChecked,
-      click: (menuItem) => {
-        try {
-          if (menuItem.checked) enableAutoLaunch();
-          else disableAutoLaunch();
-          trayStartupChecked = menuItem.checked;
-        } catch (e) {
-          console.error('auto-launch toggle failed', e);
-          menuItem.checked = !menuItem.checked;
-        }
-      },
-    },
-    { type: 'separator' },
+    // Only the installed app may register itself to start with Windows; a run
+    // from source would register node_modules' electron.exe as a second copy.
+    ...(app.isPackaged
+      ? [
+          {
+            label: 'Start with Windows',
+            type: 'checkbox',
+            checked: app.getLoginItemSettings().openAtLogin,
+            click: (menuItem) => app.setLoginItemSettings({ openAtLogin: menuItem.checked }),
+          },
+          { type: 'separator' },
+        ]
+      : []),
     { label: 'Quit', click: () => app.quit() },
   ];
   return Menu.buildFromTemplate(template);
 }
-
-let trayStartupChecked = true;
 
 app.whenReady().then(() => {
   loadStore();
@@ -489,15 +436,8 @@ app.whenReady().then(() => {
   tray = new Tray(icon.isEmpty() ? nativeImage.createEmpty() : icon);
   tray.setToolTip('Wellness Reminder');
 
-  try {
-    trayStartupChecked = isAutoLaunchEnabled();
-    if (!trayStartupChecked) {
-      enableAutoLaunch();
-      trayStartupChecked = true;
-    }
-  } catch (e) {
-    console.error('auto-launch setup failed', e);
-    trayStartupChecked = false;
+  if (app.isPackaged && !app.getLoginItemSettings().openAtLogin) {
+    app.setLoginItemSettings({ openAtLogin: true });
   }
 
   tray.setContextMenu(buildTrayMenu());
