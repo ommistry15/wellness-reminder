@@ -5,6 +5,11 @@ const fs = require('fs');
 // Keep the app out of the dock/taskbar — it only ever shows small popups.
 app.dock && app.dock.hide();
 
+// A second copy would mean two tray icons and every reminder twice.
+const isFirstInstance = app.requestSingleInstanceLock();
+if (!isFirstInstance) app.quit();
+app.on('second-instance', () => openDashboard());
+
 const MINUTE = 60 * 1000;
 
 const REMINDERS = {
@@ -60,7 +65,13 @@ function defaultReminderSettings() {
 }
 
 function defaultStore() {
-  return { onboarded: false, userName: '', reminders: defaultReminderSettings(), stats: {} };
+  return {
+    onboarded: false,
+    userName: '',
+    startWithWindows: true,
+    reminders: defaultReminderSettings(),
+    stats: {},
+  };
 }
 
 let store = defaultStore();
@@ -419,7 +430,11 @@ function buildTrayMenu() {
             label: 'Start with Windows',
             type: 'checkbox',
             checked: app.getLoginItemSettings().openAtLogin,
-            click: (menuItem) => app.setLoginItemSettings({ openAtLogin: menuItem.checked }),
+            click: (menuItem) => {
+              store.startWithWindows = menuItem.checked;
+              saveStore();
+              app.setLoginItemSettings({ openAtLogin: menuItem.checked });
+            },
           },
           { type: 'separator' },
         ]
@@ -430,13 +445,14 @@ function buildTrayMenu() {
 }
 
 app.whenReady().then(() => {
+  if (!isFirstInstance) return;
   loadStore();
 
   const icon = nativeImage.createFromPath(path.join(__dirname, 'assets', 'tray-icon.png'));
   tray = new Tray(icon.isEmpty() ? nativeImage.createEmpty() : icon);
   tray.setToolTip('Wellness Reminder');
 
-  if (app.isPackaged && !app.getLoginItemSettings().openAtLogin) {
+  if (app.isPackaged && store.startWithWindows && !app.getLoginItemSettings().openAtLogin) {
     app.setLoginItemSettings({ openAtLogin: true });
   }
 

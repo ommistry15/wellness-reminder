@@ -23,7 +23,7 @@ The first time you run the app, a small setup window asks what to call you and l
 3. Run it. No admin rights needed — it installs to your user folder and adds Start Menu / Desktop shortcuts.
 4. On first launch, a setup window appears — enter your name, adjust the timings if you like, and hit **Get Started**.
 
-That's it — it now runs in the background and starts automatically every time you log in to Windows. Look for the small orange droplet icon in your system tray (bottom-right, may be under the `^` overflow arrow) — click it for Pause/Resume, a manual test of each reminder, the Dashboard, and Quit.
+That's it — it now runs in the background and starts automatically every time you log in to Windows. Look for the small orange droplet icon in your system tray (bottom-right, may be under the `^` overflow arrow) — click it for Pause/Resume, a manual test of each reminder, the Dashboard, and Quit. Opening the app again while it's running just shows the Dashboard, and unticking **Start with Windows** stays unticked.
 
 ## Development
 
@@ -36,7 +36,7 @@ npm install
 npm start
 ```
 
-A dev-mode run never adds itself to Windows startup; only the installed app does that.
+A dev-mode run never adds itself to Windows startup; only the installed app does that. Only one copy runs at a time, so quit the installed app from its tray icon before `npm start`.
 
 ### Useful scripts
 
